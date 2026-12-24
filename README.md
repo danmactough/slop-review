@@ -13,8 +13,9 @@ All three:
 3. Let you select and review any of the 50 most recent commits
 4. Show a collapsible sidebar with fuzzy file search and git status markers
 5. Lazy-load file contents on demand as you switch files and scopes
-6. Let you draft comments on the original side, modified side, or whole file
-7. Write the composed feedback to a temp file when you submit; the agent reads it back, so the review shows up in the chat as a regular tool call and gets addressed item-by-item
+6. Let you comment on a line or drag across line numbers to comment on a range, on either side or the whole file
+7. Let you suggest replacement code in a comment on modified lines
+8. Write the composed feedback to a temp file when you submit; the agent reads it back, so the review shows up in the chat as a regular tool call and gets addressed item-by-item
 
 ![slop-review reviewing its own README change](docs/screenshot.png)
 
@@ -208,7 +209,7 @@ pi terminal to cancel.
 
 ### What happens
 
-A native window opens. Browse the current diff or choose **Commits** to select one of the 50 most recent commits, leave inline or whole-file comments, then click **Submit feedback**. The CLI writes your feedback to `$TMPDIR/slop-review-<timestamp>.md` and prints the path. The agent then reads the file (visible in the UI as a `Read` / file-read tool call) and addresses each item. Click **Cancel** or close the window to abort.
+A native window opens. Browse the current diff or choose **Commits** to select one of the 50 most recent commits. Click or drag line numbers to draft an inline comment, then click **Comment** to add it. In a comment on modified lines, click **Insert suggestion** and edit the fenced code block to propose a replacement. Click **Finish review** to send the feedback to the agent; suggestions do not modify files directly. The CLI writes your feedback to `$TMPDIR/slop-review-<timestamp>.md` and prints the path. The agent then reads the file (visible in the UI as a `Read` / file-read tool call) and addresses each item. Click **Cancel** or close the window to abort.
 
 ### Standalone CLI
 

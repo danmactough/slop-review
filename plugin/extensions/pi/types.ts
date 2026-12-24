@@ -50,6 +50,7 @@ export interface DiffReviewComment {
   startLine: number | null;
   endLine: number | null;
   body: string;
+  suggestionOriginal?: string;
 }
 
 export interface ReviewSubmitPayload {

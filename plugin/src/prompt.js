@@ -1,5 +1,3 @@
-// Ported verbatim from pi-diff-review (https://github.com/badlogic/pi-diff-review)
-// Original: src/prompt.ts. No external deps.
 
 function formatScopeLabel(scope) {
   switch (scope) {
@@ -60,8 +58,17 @@ export function composeReviewPrompt(files, payload) {
   payload.comments.forEach((comment, index) => {
     const file = fileMap.get(comment.fileId);
     lines.push(`${index + 1}. ${formatLocation(comment, file)}`);
-    lines.push(`   ${comment.body.trim()}`);
+    lines.push(`   ${comment.body.trim().replace(/\n/g, "\n   ")}`);
     lines.push("");
+    if (typeof comment.suggestionOriginal === "string") {
+      const original = comment.suggestionOriginal;
+      const fence = "`".repeat(Math.max(3, ...Array.from(original.matchAll(/`+/g), (match) => match[0].length + 1)));
+      lines.push("   The suggestion replaces the following reviewed lines; reconcile it with the current file if those lines have changed:");
+      lines.push(`   ${fence}`);
+      lines.push(...original.split("\n").map((line) => `   ${line}`));
+      lines.push(`   ${fence}`);
+      lines.push("");
+    }
   });
 
   return lines.join("\n").trim();
