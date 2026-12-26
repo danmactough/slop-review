@@ -12,6 +12,7 @@ function pickInitialScope() {
 }
 
 const state = {
+  theme: ["system", "light", "dark"].includes(reviewData.settings?.theme) ? reviewData.settings.theme : "system",
   activeFileId: null,
   currentScope: pickInitialScope(),
   comments: [],
@@ -67,6 +68,41 @@ let modifiedDecorations = [];
 let activeViewZones = [];
 let editorResizeObserver = null;
 let requestSequence = 0;
+
+const darkSchemeQuery = window.matchMedia("(prefers-color-scheme: dark)");
+const settingsModal = document.getElementById("settings-modal");
+const settingsButton = document.getElementById("settings-button");
+function applyTheme() {
+  document.documentElement.style.colorScheme = state.theme === "system" ? "light dark" : state.theme;
+  const dark = state.theme === "system" ? darkSchemeQuery.matches : state.theme === "dark";
+  monacoApi?.editor.setTheme(dark ? "review-dark" : "vs");
+}
+function closeSettings() {
+  settingsModal.classList.add("hidden");
+  settingsButton.focus();
+}
+settingsButton.addEventListener("click", () => {
+  settingsModal.classList.remove("hidden");
+  settingsModal.querySelector('input:checked').focus();
+});
+document.getElementById("close-settings-modal").addEventListener("click", closeSettings);
+settingsModal.addEventListener("mousedown", (event) => { if (event.target === settingsModal) closeSettings(); });
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && !settingsModal.classList.contains("hidden")) {
+    event.preventDefault();
+    closeSettings();
+  }
+});
+for (const input of document.querySelectorAll('input[name="theme"]')) {
+  input.checked = input.value === state.theme;
+  input.addEventListener("change", () => {
+    state.theme = input.value;
+    applyTheme();
+    window.glimpse?.send({ type: "settings", payload: { theme: state.theme } });
+  });
+}
+darkSchemeQuery.addEventListener("change", applyTheme);
+applyTheme();
 
 function escapeHtml(value) {
   return String(value)
@@ -128,10 +164,10 @@ function statusLabel(status) {
 
 function statusBadgeClass(status) {
   switch (status) {
-    case "added": return "text-[#3fb950]";
-    case "deleted": return "text-[#f85149]";
-    case "renamed": return "text-[#d29922]";
-    default: return "text-[#58a6ff]";
+    case "added": return "text-review-success";
+    case "deleted": return "text-review-danger";
+    case "renamed": return "text-review-warning";
+    default: return "text-review-accent";
   }
 }
 
@@ -416,10 +452,10 @@ function renderTreeNode(node, depth) {
       const collapsed = state.collapsedDirs[child.path] === true;
       const row = document.createElement("button");
       row.type = "button";
-      row.className = "group flex w-full items-center gap-1.5 px-2 py-1 text-left text-[13px] text-[#c9d1d9] hover:bg-[#21262d]";
+      row.className = "group flex w-full items-center gap-1.5 px-2 py-1 text-left text-[13px] text-review-text hover:bg-review-hover";
       row.style.paddingLeft = `${depth * indentPx + 8}px`;
       row.innerHTML = `
-        <svg class="h-4 w-4 shrink-0 text-[#8b949e] transition-transform ${collapsed ? "-rotate-90" : ""}" viewBox="0 0 16 16" fill="currentColor">
+        <svg class="h-4 w-4 shrink-0 text-review-muted transition-transform ${collapsed ? "-rotate-90" : ""}" viewBox="0 0 16 16" fill="currentColor">
           <path d="M12.78 6.22a.749.749 0 0 1 0 1.06l-4.25 4.25a.749.749 0 0 1-1.06 0L3.22 7.28a.749.749 0 0 1 1.06-1.06L8 9.939l3.72-3.719a.749.749 0 0 1 1.06 0Z"></path>
         </svg>
         <span class="truncate">${escapeHtml(child.name)}</span>
@@ -444,16 +480,16 @@ function renderTreeNode(node, depth) {
     button.type = "button";
     button.className = [
       "group flex w-full items-center justify-between gap-2 px-2 py-1 text-left text-[13px]",
-      file.id === state.activeFileId ? "bg-[#373e47] text-white" : reviewed ? "text-[#c9d1d9] hover:bg-[#21262d]" : "text-[#8b949e] hover:bg-[#21262d] hover:text-[#c9d1d9]",
+      file.id === state.activeFileId ? "bg-review-selected text-review-text" : reviewed ? "text-review-text hover:bg-review-hover" : "text-review-muted hover:bg-review-hover hover:text-review-text",
     ].join(" ");
     button.style.paddingLeft = `${(depth * indentPx) + 26}px`;
     button.innerHTML = `
       <span class="flex min-w-0 items-center gap-1.5 truncate ${file.id === state.activeFileId ? "font-medium" : ""}">
-        <span class="shrink-0 text-[10px] ${reviewed ? "text-[#3fb950]" : errored ? "text-red-400" : loading ? "text-[#58a6ff]" : "text-transparent"}">${reviewed ? "●" : errored ? "!" : loading ? "…" : "●"}</span>
+        <span class="shrink-0 text-[10px] ${reviewed ? "text-review-success" : errored ? "text-review-danger" : loading ? "text-review-accent" : "text-transparent"}">${reviewed ? "●" : errored ? "!" : loading ? "…" : "●"}</span>
         <span class="truncate">${escapeHtml(child.name)}</span>
       </span>
       <span class="flex shrink-0 items-center gap-1.5">
-        ${count > 0 ? `<span class="flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#1f2937] px-1 text-[10px] font-medium text-[#c9d1d9]">${count}</span>` : ""}
+        ${count > 0 ? `<span class="flex h-4 min-w-[16px] items-center justify-center rounded-full bg-review-hover px-1 text-[10px] font-medium text-review-text">${count}</span>` : ""}
         ${status ? `<span class="font-medium ${statusBadgeClass(status)}">${escapeHtml(statusLabel(status).charAt(0))}</span>` : ""}
       </span>
     `;
@@ -477,18 +513,18 @@ function renderSearchResults(files) {
     button.type = "button";
     button.className = [
       "group flex w-full items-center justify-between gap-3 rounded-md px-2 py-2 text-left",
-      file.id === state.activeFileId ? "bg-[#373e47] text-white" : "text-[#c9d1d9] hover:bg-[#21262d]",
+      file.id === state.activeFileId ? "bg-review-selected text-review-text" : "text-review-text hover:bg-review-hover",
     ].join(" ");
     button.innerHTML = `
       <span class="min-w-0 flex-1">
         <span class="flex items-center gap-1.5">
-          <span class="shrink-0 text-[10px] ${reviewed ? "text-[#3fb950]" : errored ? "text-red-400" : loading ? "text-[#58a6ff]" : "text-transparent"}">${reviewed ? "●" : errored ? "!" : loading ? "…" : "●"}</span>
+          <span class="shrink-0 text-[10px] ${reviewed ? "text-review-success" : errored ? "text-review-danger" : loading ? "text-review-accent" : "text-transparent"}">${reviewed ? "●" : errored ? "!" : loading ? "…" : "●"}</span>
           <span class="truncate text-[13px] ${file.id === state.activeFileId ? "font-medium" : ""}">${escapeHtml(baseName)}</span>
         </span>
-        <span class="mt-0.5 block truncate pl-[14px] text-[11px] ${file.id === state.activeFileId ? "text-[#c9d1d9]" : "text-review-muted"}">${escapeHtml(parentPath || path)}</span>
+        <span class="mt-0.5 block truncate pl-[14px] text-[11px] ${file.id === state.activeFileId ? "text-review-text" : "text-review-muted"}">${escapeHtml(parentPath || path)}</span>
       </span>
       <span class="flex shrink-0 items-center gap-1.5">
-        ${count > 0 ? `<span class="flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#1f2937] px-1 text-[10px] font-medium text-[#c9d1d9]">${count}</span>` : ""}
+        ${count > 0 ? `<span class="flex h-4 min-w-[16px] items-center justify-center rounded-full bg-review-hover px-1 text-[10px] font-medium text-review-text">${count}</span>` : ""}
         ${status ? `<span class="font-medium ${statusBadgeClass(status)}">${escapeHtml(statusLabel(status).charAt(0))}</span>` : ""}
       </span>
     `;
@@ -518,10 +554,10 @@ function updateScopeButtons() {
   const applyButtonClasses = (button, active, disabled) => {
     button.disabled = disabled;
     button.className = disabled
-      ? "cursor-default rounded-md border border-review-border bg-[#11161d] px-2.5 py-1 text-[11px] font-medium text-review-muted opacity-60"
+      ? "cursor-default rounded-md border border-review-border bg-review-panel px-2.5 py-1 text-[11px] font-medium text-review-muted opacity-60"
       : active
-        ? "cursor-pointer rounded-md border border-[#2ea043]/40 bg-[#238636]/15 px-2.5 py-1 text-[11px] font-medium text-[#3fb950] hover:bg-[#238636]/25"
-        : "cursor-pointer rounded-md border border-review-border bg-review-panel px-2.5 py-1 text-[11px] font-medium text-review-text hover:bg-[#21262d]";
+        ? "cursor-pointer rounded-md border border-[#2ea043]/40 bg-[#238636]/15 px-2.5 py-1 text-[11px] font-medium text-review-success hover:bg-[#238636]/25"
+        : "cursor-pointer rounded-md border border-review-border bg-review-panel px-2.5 py-1 text-[11px] font-medium text-review-text hover:bg-review-hover";
   };
 
   scopeDiffButton.textContent = `Git diff${counts.diff > 0 ? ` (${counts.diff})` : ""}`;
@@ -544,8 +580,8 @@ function updateToggleButtons() {
   const reviewed = file ? isFileReviewed(file.id) : false;
   toggleReviewedButton.textContent = reviewed ? "Reviewed" : "Mark reviewed";
   toggleReviewedButton.className = reviewed
-    ? "cursor-pointer rounded-md border border-[#2ea043]/40 bg-[#238636]/15 px-3 py-1 text-xs font-medium text-[#3fb950] hover:bg-[#238636]/25"
-    : "cursor-pointer rounded-md border border-review-border bg-review-panel px-3 py-1 text-xs font-medium text-review-text hover:bg-[#21262d]";
+    ? "cursor-pointer rounded-md border border-[#2ea043]/40 bg-[#238636]/15 px-3 py-1 text-xs font-medium text-review-success hover:bg-[#238636]/25"
+    : "cursor-pointer rounded-md border border-review-border bg-review-panel px-3 py-1 text-xs font-medium text-review-text hover:bg-review-hover";
   toggleWrapButton.textContent = `Wrap lines: ${state.wrapLines ? "on" : "off"}`;
   toggleUnchangedButton.textContent = state.hideUnchanged ? "Show full file" : "Show changed areas only";
   toggleUnchangedButton.style.display = activeFileShowsDiff() ? "inline-flex" : "none";
@@ -604,11 +640,11 @@ function showTextModal(options) {
   backdrop.className = "review-modal-backdrop";
   backdrop.innerHTML = `
     <div class="review-modal-card">
-      <div class="mb-2 text-base font-semibold text-white">${escapeHtml(options.title)}</div>
+      <div class="mb-2 text-base font-semibold text-review-text">${escapeHtml(options.title)}</div>
       <div class="mb-4 text-sm text-review-muted">${escapeHtml(options.description)}</div>
-      <textarea id="review-modal-text" class="scrollbar-thin min-h-48 w-full resize-y rounded-md border border-review-border bg-[#010409] px-3 py-2 text-sm text-review-text outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500">${escapeHtml(options.initialValue ?? "")}</textarea>
+      <textarea id="review-modal-text" class="scrollbar-thin min-h-48 w-full resize-y rounded-md border border-review-border bg-review-input px-3 py-2 text-sm text-review-text outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500">${escapeHtml(options.initialValue ?? "")}</textarea>
       <div class="mt-4 flex justify-end gap-2">
-        <button id="review-modal-cancel" class="cursor-pointer rounded-md border border-review-border bg-review-panel px-4 py-2 text-sm font-medium text-review-text hover:bg-[#21262d]">Cancel</button>
+        <button id="review-modal-cancel" class="cursor-pointer rounded-md border border-review-border bg-review-panel px-4 py-2 text-sm font-medium text-review-text hover:bg-review-hover">Cancel</button>
         <button id="review-modal-save" class="cursor-pointer rounded-md border border-[rgba(240,246,252,0.1)] bg-[#238636] px-4 py-2 text-sm font-medium text-white hover:bg-[#2ea043]">${escapeHtml(options.saveLabel ?? "Save")}</button>
       </div>
     </div>
@@ -698,9 +734,9 @@ function renderCommentDOM(comment, onDelete, draft = false) {
   container.innerHTML = `
     <div class="mb-2 flex items-center justify-between gap-3">
       <div class="text-xs font-semibold text-review-text">${escapeHtml(title)}</div>
-      ${draft ? "" : '<button data-action="delete" class="cursor-pointer px-2 py-1 text-xs text-review-muted hover:text-red-400">Delete</button>'}
+      ${draft ? "" : '<button data-action="delete" class="cursor-pointer px-2 py-1 text-xs text-review-muted hover:text-review-danger">Delete</button>'}
     </div>
-    ${draft ? `${comment.side === "modified" ? '<div class="mb-2"><button data-action="suggestion" class="cursor-pointer rounded-md border border-review-border px-2 py-1 text-xs text-review-text hover:bg-[#21262d]">Insert suggestion</button></div>' : ""}<textarea class="scrollbar-thin h-[120px] w-full resize-none font-mono rounded-md border border-review-border bg-[#010409] px-3 py-2 text-sm text-review-text outline-none focus:border-blue-500" placeholder="Leave a comment"></textarea>
+    ${draft ? `${comment.side === "modified" ? '<div class="mb-2"><button data-action="suggestion" class="cursor-pointer rounded-md border border-review-border px-2 py-1 text-xs text-review-text hover:bg-review-hover">Insert suggestion</button></div>' : ""}<textarea class="scrollbar-thin h-[120px] w-full resize-none font-mono rounded-md border border-review-border bg-review-input px-3 py-2 text-sm text-review-text outline-none focus:border-blue-500" placeholder="Leave a comment"></textarea>
     <div class="mt-2 flex justify-end gap-2"><button data-action="cancel" class="cursor-pointer rounded-md border border-review-border px-3 py-1 text-xs">Cancel</button><button data-action="comment" class="cursor-pointer rounded-md bg-[#238636] px-3 py-1 text-xs text-white">Comment</button></div>` : `<div class="whitespace-pre-wrap text-sm text-review-text">${escapeHtml(comment.body)}</div>`}
   `;
   if (draft) {
@@ -856,7 +892,7 @@ function renderFileComments() {
     return;
   }
 
-  fileCommentsContainer.className = "border-b border-review-border bg-[#0d1117] px-4 py-4 space-y-4";
+  fileCommentsContainer.className = "border-b border-review-border bg-review-bg px-4 py-4 space-y-4";
   fileComments.forEach((comment) => {
     const dom = renderCommentDOM(comment, () => {
       state.comments = state.comments.filter((item) => item.id !== comment.id);
@@ -1100,7 +1136,7 @@ function setupMonaco() {
         "diffEditor.removedTextBackground": "#f8514926",
       },
     });
-    monacoApi.editor.setTheme("review-dark");
+    applyTheme();
 
     diffEditor = monacoApi.editor.createDiffEditor(editorContainerEl, {
       automaticLayout: true,

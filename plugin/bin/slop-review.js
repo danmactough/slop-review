@@ -38,6 +38,7 @@ import {
 } from "../src/git.js";
 import { composeReviewPrompt } from "../src/prompt.js";
 import { buildReviewHtml } from "../src/ui.js";
+import { readSettings, writeSettings } from "../src/settings.js";
 
 const HELP = `slop-review — open a native diff review window for AI coding agents.
 
@@ -159,6 +160,7 @@ async function main() {
   const initialScope = INITIAL_TAB[args.scope];
   const html = buildReviewHtml({
     repoRoot,
+    settings: readSettings(),
     files,
     commits,
     initialScope,
@@ -249,6 +251,11 @@ async function main() {
     };
     const onMessage = (data) => {
       const message = data;
+      if (message?.type === "settings") {
+        try { writeSettings(message.payload || {}); }
+        catch (err) { log(`Could not save settings: ${err.message}`); }
+        return;
+      }
       if (message?.type === "request-file") {
         void handleRequestFile(message);
         return;
