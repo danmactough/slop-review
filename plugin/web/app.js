@@ -823,6 +823,19 @@ function updateDecorations() {
     else modifiedRanges.push(range);
   }
 
+  const draft = state.draft;
+  if (file && draft && draft.fileId === file.id && draft.scope === state.currentScope && (draft.scope !== "commit" || draft.commitSha === state.selectedCommitSha)) {
+    const ranges = draft.side === "original" ? originalRanges : modifiedRanges;
+    ranges.push({
+      range: new monacoApi.Range(draft.startLine, 1, draft.endLine, 1),
+      options: { isWholeLine: true, className: "review-selection-line", marginClassName: "review-selection-margin" },
+    });
+    ranges.push({
+      range: new monacoApi.Range(draft.anchorLine, 1, draft.anchorLine, 1),
+      options: { glyphMarginClassName: "review-glyph-plus" },
+    });
+  }
+
   originalDecorations = diffEditor.getOriginalEditor().deltaDecorations(originalDecorations, originalRanges);
   modifiedDecorations = diffEditor.getModifiedEditor().deltaDecorations(modifiedDecorations, modifiedRanges);
 }
@@ -943,6 +956,7 @@ function renderAll(options = {}) {
 
 function createGlyphHoverActions(editor, side) {
   let hoverDecoration = [];
+  let dragDecorations = [];
 
   let dragStart = null;
   let dragEnd = null;
@@ -956,6 +970,7 @@ function createGlyphHoverActions(editor, side) {
       scope: state.currentScope,
       commitSha: state.currentScope === "commit" ? state.selectedCommitSha : undefined,
       side,
+      anchorLine: line,
       startLine: Math.min(line, endLine),
       endLine: Math.max(line, endLine),
       body: "",
@@ -971,8 +986,8 @@ function createGlyphHoverActions(editor, side) {
       return;
     }
 
+    if (dragStart != null) return;
     const target = event.target;
-    if (dragStart && target.position?.lineNumber) dragEnd = target.position.lineNumber;
     if (target.type === monacoApi.editor.MouseTargetType.GUTTER_GLYPH_MARGIN || target.type === monacoApi.editor.MouseTargetType.GUTTER_LINE_NUMBERS) {
       const line = target.position?.lineNumber;
       if (!line) return;
@@ -986,8 +1001,21 @@ function createGlyphHoverActions(editor, side) {
   });
 
   editor.onMouseLeave(() => {
-    hoverDecoration = editor.deltaDecorations(hoverDecoration, []);
+    if (dragStart == null) hoverDecoration = editor.deltaDecorations(hoverDecoration, []);
   });
+
+  function renderDragSelection() {
+    dragDecorations = editor.deltaDecorations(dragDecorations, [
+      {
+        range: new monacoApi.Range(Math.min(dragStart, dragEnd), 1, Math.max(dragStart, dragEnd), 1),
+        options: { isWholeLine: true, className: "review-selection-line", marginClassName: "review-selection-margin" },
+      },
+      {
+        range: new monacoApi.Range(dragStart, 1, dragStart, 1),
+        options: { glyphMarginClassName: "review-glyph-plus" },
+      },
+    ]);
+  }
 
   editor.onMouseDown((event) => {
     const file = activeFile();
@@ -999,13 +1027,18 @@ function createGlyphHoverActions(editor, side) {
       if (!line) return;
       dragStart = line;
       dragEnd = line;
+      hoverDecoration = editor.deltaDecorations(hoverDecoration, []);
+      renderDragSelection();
       event.event.preventDefault();
     }
   });
   window.addEventListener("mousemove", (event) => {
     if (dragStart == null) return;
     const target = editor.getTargetAtClientPoint(event.clientX, event.clientY);
-    if (target?.position?.lineNumber) dragEnd = target.position.lineNumber;
+    if (target?.position?.lineNumber && dragEnd !== target.position.lineNumber) {
+      dragEnd = target.position.lineNumber;
+      renderDragSelection();
+    }
   }, true);
   window.addEventListener("mouseup", () => {
     if (dragStart == null) return;
@@ -1013,6 +1046,7 @@ function createGlyphHoverActions(editor, side) {
     const end = dragEnd;
     dragStart = null;
     dragEnd = null;
+    dragDecorations = editor.deltaDecorations(dragDecorations, []);
     openDraftAtLine(start, end);
   });
 }
