@@ -15,6 +15,7 @@ const state = {
   activeFileId: null,
   currentScope: pickInitialScope(),
   comments: [],
+  draft: null,
   overallComment: "",
   hideUnchanged: false,
   wrapLines: true,
@@ -110,13 +111,13 @@ function scopeHint(scope) {
   if (override) return override;
   switch (scope) {
     case "git-diff":
-      return "Review working tree changes against HEAD. Hover or click line numbers in the gutter to add an inline comment.";
+      return "Review working tree changes against HEAD. Click or drag line numbers in the gutter to comment on a line or range.";
     case "last-commit":
-      return "Review the last commit against its parent. Hover or click line numbers in the gutter to add an inline comment.";
+      return "Review the last commit against its parent. Click or drag line numbers in the gutter to comment on a line or range.";
     case "commit":
       return "Review the selected commit against its parent. Use the commit dropdown in the sidebar to move through history.";
     default:
-      return "Review the current working tree snapshot. Hover or click line numbers in the gutter to add a code review comment.";
+      return "Review the current working tree snapshot. Click or drag line numbers in the gutter to comment on a line or range.";
   }
 }
 
@@ -396,6 +397,7 @@ function openFile(fileId) {
     return;
   }
   saveCurrentScrollPosition();
+  state.draft = null;
   state.activeFileId = fileId;
   renderAll({ restoreFileScroll: true });
   ensureFileLoaded(fileId, state.currentScope);
@@ -685,27 +687,73 @@ function clearViewZones() {
   activeViewZones = [];
 }
 
-function renderCommentDOM(comment, onDelete) {
+function renderCommentDOM(comment, onDelete, draft = false) {
   const container = document.createElement("div");
   container.className = "view-zone-container";
+  const range = comment.endLine !== comment.startLine ? `${comment.startLine}–${comment.endLine}` : `${comment.startLine}`;
   const title = comment.side === "file"
     ? `File comment • ${scopeLabel(comment.scope)}`
-    : `${comment.side === "original" ? "Original" : "Modified"} line ${comment.startLine} • ${scopeLabel(comment.scope)}`;
+    : `${comment.side === "original" ? "Original" : "Modified"} line ${range} • ${scopeLabel(comment.scope)}`;
 
   container.innerHTML = `
     <div class="mb-2 flex items-center justify-between gap-3">
       <div class="text-xs font-semibold text-review-text">${escapeHtml(title)}</div>
-      <button data-action="delete" class="cursor-pointer rounded-md border border-transparent bg-transparent px-2 py-1 text-xs font-medium text-review-muted hover:bg-red-500/10 hover:text-red-400">Delete</button>
+      ${draft ? "" : '<button data-action="delete" class="cursor-pointer px-2 py-1 text-xs text-review-muted hover:text-red-400">Delete</button>'}
     </div>
-    <textarea data-comment-id="${escapeHtml(comment.id)}" class="scrollbar-thin min-h-[76px] w-full resize-y rounded-md border border-review-border bg-[#010409] px-3 py-2 text-sm text-review-text outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500" placeholder="Leave a comment"></textarea>
+    ${draft ? `${comment.side === "modified" ? '<div class="mb-2"><button data-action="suggestion" class="cursor-pointer rounded-md border border-review-border px-2 py-1 text-xs text-review-text hover:bg-[#21262d]">Insert suggestion</button></div>' : ""}<textarea class="scrollbar-thin h-[120px] w-full resize-none font-mono rounded-md border border-review-border bg-[#010409] px-3 py-2 text-sm text-review-text outline-none focus:border-blue-500" placeholder="Leave a comment"></textarea>
+    <div class="mt-2 flex justify-end gap-2"><button data-action="cancel" class="cursor-pointer rounded-md border border-review-border px-3 py-1 text-xs">Cancel</button><button data-action="comment" class="cursor-pointer rounded-md bg-[#238636] px-3 py-1 text-xs text-white">Comment</button></div>` : `<div class="whitespace-pre-wrap text-sm text-review-text">${escapeHtml(comment.body)}</div>`}
   `;
-  const textarea = container.querySelector("textarea");
-  textarea.value = comment.body || "";
-  textarea.addEventListener("input", () => {
-    comment.body = textarea.value;
-  });
-  container.querySelector("[data-action='delete']").addEventListener("click", onDelete);
-  if (!comment.body) setTimeout(() => textarea.focus(), 50);
+  if (draft) {
+    const textarea = container.querySelector("textarea");
+    textarea.value = comment.body;
+    textarea.addEventListener("wheel", (event) => event.stopPropagation());
+    textarea.addEventListener("input", () => { comment.body = textarea.value; });
+    const suggestionButton = container.querySelector('[data-action="suggestion"]');
+    if (suggestionButton) suggestionButton.addEventListener("click", () => {
+      const model = diffEditor.getModifiedEditor().getModel();
+      const original = model.getValueInRange(new monacoApi.Range(comment.startLine, 1, comment.endLine, model.getLineMaxColumn(comment.endLine)));
+      const fence = "`".repeat(Math.max(3, ...Array.from(original.matchAll(/`+/g), (match) => match[0].length + 1)));
+      const start = textarea.selectionStart;
+      const end = textarea.selectionEnd;
+      const prefix = start > 0 && textarea.value[start - 1] !== "\n" ? "\n" : "";
+      const suffix = end < textarea.value.length && textarea.value[end] !== "\n" ? "\n" : "";
+      const block = `${prefix}${fence}suggestion\n${original}\n${fence}${suffix}`;
+      textarea.setRangeText(block, start, end, "end");
+      comment.body = textarea.value;
+      comment.suggestionOriginal = original;
+      const selectionStart = start + prefix.length + fence.length + "suggestion\n".length;
+      textarea.focus();
+      textarea.setSelectionRange(selectionStart, selectionStart + original.length);
+    });
+    container.querySelector('[data-action="cancel"]').addEventListener("click", () => { state.draft = null; updateCommentsUI(); });
+    container.querySelector('[data-action="comment"]').addEventListener("click", () => {
+      if (!textarea.value.trim()) { textarea.focus(); return; }
+      const body = textarea.value.trim();
+      const saved = { ...comment, body };
+      if (!/^`{3,}suggestion\s*$/m.test(body)) delete saved.suggestionOriginal;
+      state.comments.push(saved);
+      state.draft = null;
+      updateCommentsUI();
+    });
+    setTimeout(() => textarea.focus(), 50);
+  } else {
+    container.querySelector('[data-action="delete"]').addEventListener("click", onDelete);
+    const suggestion = comment.body.match(/^(`{3,})suggestion[ \t]*\n([\s\S]*?)\n\1[ \t]*$/m);
+    if (suggestion && typeof comment.suggestionOriginal === "string") {
+      const preview = document.createElement("div");
+      preview.className = "mt-2 overflow-auto rounded-md border border-review-border font-mono text-xs";
+      for (const [prefix, source, background] of [["−", comment.suggestionOriginal, "rgba(248,81,73,.15)"], ["+", suggestion[2], "rgba(46,160,67,.15)"]]) {
+        for (const line of source.split("\n")) {
+          const row = document.createElement("div");
+          row.style.background = background;
+          row.className = "whitespace-pre px-2 py-0.5";
+          row.textContent = `${prefix} ${line}`;
+          preview.appendChild(row);
+        }
+      }
+      container.appendChild(preview);
+    }
+  }
   return container;
 }
 
@@ -735,18 +783,20 @@ function syncViewZones() {
   const modifiedEditor = diffEditor.getModifiedEditor();
   const inlineComments = state.comments.filter((comment) => comment.fileId === file.id && comment.scope === state.currentScope && (comment.scope !== "commit" || comment.commitSha === state.selectedCommitSha) && comment.side !== "file");
 
+  const draft = state.draft && state.draft.fileId === file.id && state.draft.scope === state.currentScope && (state.draft.scope !== "commit" || state.draft.commitSha === state.selectedCommitSha) ? state.draft : null;
+  if (draft) inlineComments.push(draft);
   inlineComments.forEach((item) => {
     const editor = item.side === "original" ? originalEditor : modifiedEditor;
     const domNode = renderCommentDOM(item, () => {
       state.comments = state.comments.filter((comment) => comment.id !== item.id);
       updateCommentsUI();
-    });
+    }, item === draft);
 
     editor.changeViewZones((accessor) => {
       const lineCount = typeof item.body === "string" && item.body.length > 0 ? item.body.split("\n").length : 1;
       const id = accessor.addZone({
-        afterLineNumber: item.startLine,
-        heightInPx: Math.max(150, lineCount * 22 + 86),
+        afterLineNumber: item.endLine,
+        heightInPx: Math.max(item === draft ? (item.side === "modified" ? 260 : 220) : 90, lineCount * 22 + 70 + (typeof item.suggestionOriginal === "string" ? (item.suggestionOriginal.split("\n").length + lineCount) * 20 + 20 : 0)),
         domNode,
       });
       activeViewZones.push({ id, editor });
@@ -763,7 +813,7 @@ function updateDecorations() {
 
   for (const comment of comments) {
     const range = {
-      range: new monacoApi.Range(comment.startLine, 1, comment.startLine, 1),
+      range: new monacoApi.Range(comment.startLine, 1, comment.endLine || comment.startLine, 1),
       options: {
         isWholeLine: true,
         className: comment.side === "original" ? "review-comment-line-original" : "review-comment-line-modified",
@@ -772,6 +822,19 @@ function updateDecorations() {
     };
     if (comment.side === "original") originalRanges.push(range);
     else modifiedRanges.push(range);
+  }
+
+  const draft = state.draft;
+  if (file && draft && draft.fileId === file.id && draft.scope === state.currentScope && (draft.scope !== "commit" || draft.commitSha === state.selectedCommitSha)) {
+    const ranges = draft.side === "original" ? originalRanges : modifiedRanges;
+    ranges.push({
+      range: new monacoApi.Range(draft.startLine, 1, draft.endLine, 1),
+      options: { isWholeLine: true, className: "review-selection-line", marginClassName: "review-selection-margin" },
+    });
+    ranges.push({
+      range: new monacoApi.Range(draft.anchorLine, 1, draft.anchorLine, 1),
+      options: { glyphMarginClassName: "review-glyph-plus" },
+    });
   }
 
   originalDecorations = diffEditor.getOriginalEditor().deltaDecorations(originalDecorations, originalRanges);
@@ -870,14 +933,6 @@ function mountFile(options = {}) {
   });
 }
 
-function syncCommentBodiesFromDOM() {
-  const textareas = document.querySelectorAll("textarea[data-comment-id]");
-  textareas.forEach((textarea) => {
-    const commentId = textarea.getAttribute("data-comment-id");
-    const comment = state.comments.find((item) => item.id === commentId);
-    if (comment) comment.body = textarea.value;
-  });
-}
 
 function updateCommentsUI() {
   renderTree();
@@ -902,20 +957,25 @@ function renderAll(options = {}) {
 
 function createGlyphHoverActions(editor, side) {
   let hoverDecoration = [];
+  let dragDecorations = [];
 
-  function openDraftAtLine(line) {
+  let dragStart = null;
+  let dragEnd = null;
+
+  function openDraftAtLine(line, endLine = line) {
     const file = activeFile();
     if (!file || !canCommentOnSide(file, side) || !isActiveFileReady()) return;
-    state.comments.push({
+    state.draft = {
       id: `${Date.now()}:${Math.random().toString(16).slice(2)}`,
       fileId: file.id,
       scope: state.currentScope,
       commitSha: state.currentScope === "commit" ? state.selectedCommitSha : undefined,
       side,
-      startLine: line,
-      endLine: line,
+      anchorLine: line,
+      startLine: Math.min(line, endLine),
+      endLine: Math.max(line, endLine),
       body: "",
-    });
+    };
     updateCommentsUI();
     editor.revealLineInCenter(line);
   }
@@ -927,6 +987,7 @@ function createGlyphHoverActions(editor, side) {
       return;
     }
 
+    if (dragStart != null) return;
     const target = event.target;
     if (target.type === monacoApi.editor.MouseTargetType.GUTTER_GLYPH_MARGIN || target.type === monacoApi.editor.MouseTargetType.GUTTER_LINE_NUMBERS) {
       const line = target.position?.lineNumber;
@@ -941,8 +1002,21 @@ function createGlyphHoverActions(editor, side) {
   });
 
   editor.onMouseLeave(() => {
-    hoverDecoration = editor.deltaDecorations(hoverDecoration, []);
+    if (dragStart == null) hoverDecoration = editor.deltaDecorations(hoverDecoration, []);
   });
+
+  function renderDragSelection() {
+    dragDecorations = editor.deltaDecorations(dragDecorations, [
+      {
+        range: new monacoApi.Range(Math.min(dragStart, dragEnd), 1, Math.max(dragStart, dragEnd), 1),
+        options: { isWholeLine: true, className: "review-selection-line", marginClassName: "review-selection-margin" },
+      },
+      {
+        range: new monacoApi.Range(dragStart, 1, dragStart, 1),
+        options: { glyphMarginClassName: "review-glyph-plus" },
+      },
+    ]);
+  }
 
   editor.onMouseDown((event) => {
     const file = activeFile();
@@ -952,8 +1026,29 @@ function createGlyphHoverActions(editor, side) {
     if (target.type === monacoApi.editor.MouseTargetType.GUTTER_GLYPH_MARGIN || target.type === monacoApi.editor.MouseTargetType.GUTTER_LINE_NUMBERS) {
       const line = target.position?.lineNumber;
       if (!line) return;
-      openDraftAtLine(line);
+      dragStart = line;
+      dragEnd = line;
+      hoverDecoration = editor.deltaDecorations(hoverDecoration, []);
+      renderDragSelection();
+      event.event.preventDefault();
     }
+  });
+  window.addEventListener("mousemove", (event) => {
+    if (dragStart == null) return;
+    const target = editor.getTargetAtClientPoint(event.clientX, event.clientY);
+    if (target?.position?.lineNumber && dragEnd !== target.position.lineNumber) {
+      dragEnd = target.position.lineNumber;
+      renderDragSelection();
+    }
+  }, true);
+  window.addEventListener("mouseup", () => {
+    if (dragStart == null) return;
+    const start = dragStart;
+    const end = dragEnd;
+    dragStart = null;
+    dragEnd = null;
+    dragDecorations = editor.deltaDecorations(dragDecorations, []);
+    openDraftAtLine(start, end);
   });
 }
 
@@ -1064,6 +1159,7 @@ function switchScope(scope) {
   };
   if (!hasScopeFiles[scope] || state.currentScope === scope) return;
   saveCurrentScrollPosition();
+  state.draft = null;
   state.currentScope = scope;
   renderAll({ restoreFileScroll: true });
   const file = activeFile();
@@ -1071,7 +1167,6 @@ function switchScope(scope) {
 }
 
 submitButton.addEventListener("click", () => {
-  syncCommentBodiesFromDOM();
   const payload = {
     type: "submit",
     overallComment: state.overallComment.trim(),
@@ -1087,6 +1182,7 @@ cancelButton.addEventListener("click", () => {
   window.glimpse.send({ type: "cancel" });
   window.glimpse.close();
 });
+
 
 overallCommentButton.addEventListener("click", () => {
   showOverallCommentModal();
