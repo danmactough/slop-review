@@ -706,6 +706,7 @@ function renderCommentDOM(comment, onDelete, draft = false) {
   if (draft) {
     const textarea = container.querySelector("textarea");
     textarea.value = comment.body;
+    textarea.addEventListener("wheel", (event) => event.stopPropagation());
     textarea.addEventListener("input", () => { comment.body = textarea.value; });
     const suggestionButton = container.querySelector('[data-action="suggestion"]');
     if (suggestionButton) suggestionButton.addEventListener("click", () => {
