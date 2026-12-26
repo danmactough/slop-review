@@ -1,21 +1,28 @@
 <!DOCTYPE html>
-<html lang="en" class="h-full bg-[#0d1117]">
+<html lang="en" class="h-full bg-review-bg">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>slop review</title>
 <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
 <style type="text/tailwindcss">
-  @theme {
-    --color-review-bg: #0d1117;
-    --color-review-panel: #161b22;
-    --color-review-border: #30363d;
-    --color-review-text: #c9d1d9;
-    --color-review-muted: #8b949e;
-    --color-review-accent: #58a6ff;
+  @theme static {
+    --color-review-bg: light-dark(#ffffff, #0d1117);
+    --color-review-panel: light-dark(#f6f8fa, #161b22);
+    --color-review-border: light-dark(#d0d7de, #30363d);
+    --color-review-text: light-dark(#1f2328, #c9d1d9);
+    --color-review-muted: light-dark(#59636e, #8b949e);
+    --color-review-hover: light-dark(#eaeef2, #21262d);
+    --color-review-selected: light-dark(#d8dee4, #373e47);
+    --color-review-input: light-dark(#ffffff, #010409);
+    --color-review-success: light-dark(#1a7f37, #3fb950);
+    --color-review-danger: light-dark(#cf222e, #f85149);
+    --color-review-warning: light-dark(#9a6700, #d29922);
+    --color-review-accent: light-dark(#0969da, #58a6ff);
   }
 </style>
 <style>
+  :root { color-scheme: light dark; }
   html, body {
     width: 100%;
     height: 100%;
@@ -28,9 +35,9 @@
   }
 
   .scrollbar-thin::-webkit-scrollbar-thumb {
-    background: #30363d;
+    background: var(--color-review-border);
     border-radius: 999px;
-    border: 3px solid #161b22;
+    border: 3px solid var(--color-review-panel);
   }
 
   .scrollbar-thin::-webkit-scrollbar-track {
@@ -50,8 +57,8 @@
 
   .review-modal-card {
     width: min(760px, 92vw);
-    background: #161b22;
-    border: 1px solid #30363d;
+    background: var(--color-review-panel);
+    border: 1px solid var(--color-review-border);
     border-radius: 12px;
     box-shadow: 0 16px 64px rgba(0, 0, 0, 0.5);
     padding: 24px;
@@ -75,9 +82,9 @@
 
   .view-zone-container {
     padding: 8px 16px 10px 16px;
-    border-top: 1px solid #30363d;
-    border-bottom: 1px solid #30363d;
-    background: #161b22;
+    border-top: 1px solid var(--color-review-border);
+    border-bottom: 1px solid var(--color-review-border);
+    background: var(--color-review-panel);
     overflow: visible;
   }
 
@@ -135,34 +142,35 @@
 </head>
 <body class="h-full overflow-hidden bg-review-bg text-review-text antialiased">
 <div id="root-layout" class="flex h-full w-full flex-col">
-  <div class="flex items-center justify-between gap-4 border-b border-review-border bg-[#010409] px-4 py-3">
+  <div class="flex items-center justify-between gap-4 border-b border-review-border bg-review-input px-4 py-3">
     <div class="min-w-0 flex items-center gap-3">
-      <button id="toggle-sidebar-button" class="cursor-pointer rounded-md border border-review-border bg-review-panel px-3 py-1.5 text-xs font-medium text-review-text hover:bg-[#21262d]">Hide sidebar</button>
+      <button id="toggle-sidebar-button" class="cursor-pointer rounded-md border border-review-border bg-review-panel px-3 py-1.5 text-xs font-medium text-review-text hover:bg-review-hover">Hide sidebar</button>
       <div class="min-w-0">
-        <div id="window-title" class="text-[15px] font-semibold text-white">Review</div>
+        <div id="window-title" class="text-[15px] font-semibold text-review-text">Review</div>
         <div id="repo-root" class="truncate text-[11px] text-review-muted"></div>
       </div>
     </div>
     <div class="flex items-center gap-2">
       <div id="summary" class="max-w-[24rem] truncate text-[11px] text-review-muted"></div>
-      <button id="overall-comment-button" class="cursor-pointer rounded-md border border-review-border bg-review-panel px-3 py-1.5 text-xs font-medium text-review-text hover:bg-[#21262d]">Overall note</button>
+      <button id="settings-button" class="cursor-pointer rounded-md border border-review-border bg-review-panel px-3 py-1.5 text-xs font-medium text-review-text hover:bg-review-hover">Settings</button>
+      <button id="overall-comment-button" class="cursor-pointer rounded-md border border-review-border bg-review-panel px-3 py-1.5 text-xs font-medium text-review-text hover:bg-review-hover">Overall note</button>
       <button id="cancel-button" class="cursor-pointer rounded-md border border-review-border bg-review-panel px-3 py-1.5 text-xs font-medium text-review-text hover:bg-red-500/10 hover:text-red-400 hover:border-red-500/30">Cancel</button>
       <button id="submit-button" class="cursor-pointer rounded-md border border-[rgba(240,246,252,0.1)] bg-[#238636] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#2ea043] disabled:cursor-default disabled:opacity-50 disabled:hover:bg-[#238636]">Finish review</button>
     </div>
   </div>
 
   <div id="content-layout" class="flex min-h-0 flex-1">
-    <aside id="sidebar" class="flex min-h-0 shrink-0 flex-col border-r border-review-border bg-[#0d1117]" style="width: 280px; min-width: 280px; flex-basis: 280px; overflow: hidden;">
+    <aside id="sidebar" class="flex min-h-0 shrink-0 flex-col border-r border-review-border bg-review-bg" style="width: 280px; min-width: 280px; flex-basis: 280px; overflow: hidden;">
     <div class="border-b border-review-border px-4 py-3">
       <div class="mb-2 flex items-center justify-between gap-2">
         <div id="sidebar-title" class="text-[11px] font-semibold uppercase tracking-wider text-review-muted">Files</div>
         <div class="text-[10px] text-review-muted">Fuzzy filter</div>
       </div>
       <div class="mb-3 flex flex-wrap items-center gap-2">
-        <button id="scope-diff-button" class="cursor-pointer rounded-md border border-review-border bg-review-panel px-2.5 py-1 text-[11px] font-medium text-review-text hover:bg-[#21262d]">Git diff</button>
-        <button id="scope-last-commit-button" class="cursor-pointer rounded-md border border-review-border bg-review-panel px-2.5 py-1 text-[11px] font-medium text-review-text hover:bg-[#21262d]">Last commit</button>
-        <button id="scope-commit-button" class="cursor-pointer rounded-md border border-review-border bg-review-panel px-2.5 py-1 text-[11px] font-medium text-review-text hover:bg-[#21262d]">Commits</button>
-        <button id="scope-all-button" class="cursor-pointer rounded-md border border-review-border bg-review-panel px-2.5 py-1 text-[11px] font-medium text-review-text hover:bg-[#21262d]">All files</button>
+        <button id="scope-diff-button" class="cursor-pointer rounded-md border border-review-border bg-review-panel px-2.5 py-1 text-[11px] font-medium text-review-text hover:bg-review-hover">Git diff</button>
+        <button id="scope-last-commit-button" class="cursor-pointer rounded-md border border-review-border bg-review-panel px-2.5 py-1 text-[11px] font-medium text-review-text hover:bg-review-hover">Last commit</button>
+        <button id="scope-commit-button" class="cursor-pointer rounded-md border border-review-border bg-review-panel px-2.5 py-1 text-[11px] font-medium text-review-text hover:bg-review-hover">Commits</button>
+        <button id="scope-all-button" class="cursor-pointer rounded-md border border-review-border bg-review-panel px-2.5 py-1 text-[11px] font-medium text-review-text hover:bg-review-hover">All files</button>
       </div>
       <select id="commit-select" class="mb-3 hidden w-full rounded-md border border-review-border bg-review-panel px-2 py-2 text-xs text-review-text outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500"></select>
       <input id="sidebar-search-input" type="text" spellcheck="false" autocomplete="off" placeholder="Search files" class="w-full rounded-md border border-review-border bg-review-panel px-3 py-2 text-sm text-review-text outline-none placeholder:text-review-muted focus:border-blue-500 focus:ring-1 focus:ring-blue-500">
@@ -170,25 +178,39 @@
     <div id="file-tree" class="scrollbar-thin min-h-0 flex-1 overflow-auto px-2 pb-2"></div>
   </aside>
 
-    <main id="main-pane" class="flex min-h-0 min-w-0 flex-1 flex-col bg-[#0d1117]">
-    <div class="flex items-center justify-between gap-4 border-b border-review-border bg-[#0d1117] px-4 py-2">
+    <main id="main-pane" class="flex min-h-0 min-w-0 flex-1 flex-col bg-review-bg">
+    <div class="flex items-center justify-between gap-4 border-b border-review-border bg-review-bg px-4 py-2">
       <div class="min-w-0">
-        <div id="current-file-label" class="truncate text-sm font-semibold text-white"></div>
+        <div id="current-file-label" class="truncate text-sm font-semibold text-review-text"></div>
         <div id="mode-hint" class="mt-0.5 text-[11px] text-review-muted"></div>
       </div>
       <div class="flex items-center gap-3">
-        <button id="toggle-reviewed-button" class="cursor-pointer rounded-md border border-review-border bg-review-panel px-3 py-1 text-xs font-medium text-review-text hover:bg-[#21262d]">Mark reviewed</button>
-        <button id="toggle-wrap-button" class="cursor-pointer rounded-md border border-review-border bg-review-panel px-3 py-1 text-xs font-medium text-review-text hover:bg-[#21262d]">Wrap lines: on</button>
-        <button id="toggle-unchanged-button" class="cursor-pointer rounded-md border border-review-border bg-review-panel px-3 py-1 text-xs font-medium text-review-text hover:bg-[#21262d]">Show changed areas only</button>
-        <button id="file-comment-button" class="cursor-pointer rounded-md border border-review-border bg-review-panel px-3 py-1 text-xs font-medium text-review-text hover:bg-[#21262d]">Add file comment</button>
+        <button id="toggle-reviewed-button" class="cursor-pointer rounded-md border border-review-border bg-review-panel px-3 py-1 text-xs font-medium text-review-text hover:bg-review-hover">Mark reviewed</button>
+        <button id="toggle-wrap-button" class="cursor-pointer rounded-md border border-review-border bg-review-panel px-3 py-1 text-xs font-medium text-review-text hover:bg-review-hover">Wrap lines: on</button>
+        <button id="toggle-unchanged-button" class="cursor-pointer rounded-md border border-review-border bg-review-panel px-3 py-1 text-xs font-medium text-review-text hover:bg-review-hover">Show changed areas only</button>
+        <button id="file-comment-button" class="cursor-pointer rounded-md border border-review-border bg-review-panel px-3 py-1 text-xs font-medium text-review-text hover:bg-review-hover">Add file comment</button>
       </div>
     </div>
-    <div id="file-comments-container" class="hidden border-b border-review-border bg-[#0d1117] px-4 py-0"></div>
+    <div id="file-comments-container" class="hidden border-b border-review-border bg-review-bg px-4 py-0"></div>
     <div id="editor-container" class="min-h-0 min-w-0 flex-1"></div>
     </main>
   </div>
 </div>
 
+<div id="settings-modal" class="hidden fixed inset-0 bg-[rgba(1,4,9,0.8)] backdrop-blur-sm z-50 flex items-center justify-center" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+  <div class="bg-review-panel border border-review-border rounded-lg w-80 max-w-[90vw]">
+    <div class="flex items-center justify-between px-4 py-3 border-b border-review-border">
+      <span id="settings-title" class="text-sm font-semibold text-review-text">Settings</span>
+      <button id="close-settings-modal" aria-label="Close settings" class="cursor-pointer text-review-muted hover:text-review-text text-lg leading-none">&times;</button>
+    </div>
+    <div role="radiogroup" aria-labelledby="theme-label" class="px-4 py-3 space-y-2 text-xs text-review-text">
+      <div id="theme-label" class="font-semibold">Theme</div>
+      <label class="flex cursor-pointer items-center gap-2"><input type="radio" name="theme" value="system"> Follow system</label>
+      <label class="flex cursor-pointer items-center gap-2"><input type="radio" name="theme" value="light"> Light</label>
+      <label class="flex cursor-pointer items-center gap-2"><input type="radio" name="theme" value="dark"> Dark</label>
+    </div>
+  </div>
+</div>
 <script id="slop-review-data" type="application/json">__INLINE_DATA__</script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/monaco-editor/0.52.2/min/vs/loader.min.js"></script>
 <script>
